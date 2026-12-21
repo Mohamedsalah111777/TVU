@@ -19,6 +19,8 @@
   .tvu-name { font-size: 1.2em; font-weight: bold; color: #81d4fa; display: block; margin-bottom: 6px; }
   .pack-name { font-family: monospace; font-size: 1.15em; font-weight: bold; color: #fff; }
   .pack-idle { color: #888; font-size: 0.95em; }
+  .right-box { display: flex; align-items: center; gap: 10px; }
+  .live-timer { font-family: monospace; font-size: 1.15em; font-weight: bold; color: #ffd54f; background: rgba(0,0,0,0.45); padding: 5px 10px; border-radius: 5px; border: 1px solid #554400; }
   .badge-live { background: #ff1744; color: #fff; padding: 6px 12px; border-radius: 5px; font-size: 0.9em; font-weight: bold; animation: blink 1.5s infinite; }
   .badge-idle { background: #333; color: #888; padding: 6px 12px; border-radius: 5px; font-size: 0.9em; font-weight: bold; }
   @keyframes blink { 50% { opacity: 0.4; } }
@@ -38,13 +40,51 @@
     <div style="text-align:center;color:#777;padding:30px;">Waiting for TVU data...</div>
   </div>
 </div>
+
 <script>
 const FIREBASE_URL = "https://tvu-mon-default-rtdb.firebaseio.com/";
+let lastDevices = [];
 
+function formatDuration(ms) {
+  if (!ms || ms < 0) return '00:00:00';
+  const totalSec = Math.floor(ms / 1000);
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const s = String(totalSec % 60).padStart(2, '0');
+  return h + ':' + m + ':' + s;
+}
+
+function renderDevices() {
+  if (!lastDevices.length) return;
+  const now = Date.now();
+  document.getElementById('tvu-list').innerHTML = lastDevices.map(t => {
+    const timerHtml = (t.isLive && t.liveSince)
+      ? '<span class="live-timer">⏱️ ' + formatDuration(now - t.liveSince) + '</span>'
+      : '';
+    return '<div class="tvu-card ' + (t.isLive ? 'live' : '') + '">' +
+      '<div>' +
+        '<span class="tvu-name">' + t.label + '</span>' +
+        (t.isLive
+          ? '<span class="pack-name">🎬 ' + t.livePack + '</span>'
+          : '<span class="pack-idle">⚪ ' + t.livePack + '</span>') +
+      '</div>' +
+      '<div class="right-box">' +
+        timerHtml +
+        (t.isLive
+          ? '<span class="badge-live">🔴 LIVE</span>'
+          : '<span class="badge-idle">IDLE</span>') +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// تحديث الساعة والعداد كل ثانية بسلاسة
 setInterval(() => {
   document.getElementById('clock').innerText = new Date().toTimeString().split(' ')[0];
+  renderDevices();
 }, 1000);
 
+// جلب البيانات من Firebase كل ثانيتين
 setInterval(() => {
   fetch(FIREBASE_URL + '/tvu_live.json')
     .then(res => res.json())
@@ -61,21 +101,8 @@ setInterval(() => {
         st.className = 'conn-st conn-ok';
       }
 
-      document.getElementById('tvu-list').innerHTML = data.devices.map(t =>
-        '<div class="tvu-card ' + (t.isLive ? 'live' : '') + '">' +
-          '<div>' +
-            '<span class="tvu-name">' + t.label + '</span>' +
-            (t.isLive
-              ? '<span class="pack-name">🎬 ' + t.livePack + '</span>'
-              : '<span class="pack-idle">⚪ ' + t.livePack + '</span>') +
-          '</div>' +
-          '<div>' +
-            (t.isLive
-              ? '<span class="badge-live">🔴 LIVE</span>'
-              : '<span class="badge-idle">IDLE</span>') +
-          '</div>' +
-        '</div>'
-      ).join('');
+      lastDevices = data.devices;
+      renderDevices();
     })
     .catch(() => {
       const st = document.getElementById('cloud-st');
